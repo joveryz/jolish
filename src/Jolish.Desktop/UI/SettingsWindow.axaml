@@ -13,7 +13,8 @@
             <Button Content="Cancel" Width="80" HorizontalContentAlignment="Center" IsCancel="True" Click="Cancel_Click" />
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel>
+            <!-- Right margin keeps the inputs clear of Fluent's overlay scrollbar. -->
+            <StackPanel Margin="0,0,16,0">
                 <TextBlock Text="Model" FontWeight="SemiBold" />
                 <ComboBox x:Name="ModelBox" Margin="0,4,0,0" HorizontalAlignment="Stretch" />
                 <TextBlock x:Name="ModelHint" Classes="hint"
@@ -39,6 +40,28 @@
                            Text="Contains review.jsonl (data) and review.md (generated). Defaults to the jolish-data repo next to the Jolish repo when it exists (changes are committed and pushed automatically), otherwise the git-ignored data folder of the Jolish repo. It includes your original work sentences; never put it in the public Jolish repo or on cloud drives." />
 
                 <CheckBox x:Name="StartupBox" Margin="0,14,0,0" />
+
+                <TextBlock Text="API Server" Classes="label" />
+                <CheckBox x:Name="ApiServerBox" Content="Let other apps on this computer use Copilot through Jolish" IsCheckedChanged="ApiServerBox_Changed" />
+                <Grid x:Name="ApiServerPanel" ColumnDefinitions="60,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6" Margin="0,6,0,0">
+                    <TextBlock Text="Model" VerticalAlignment="Center" />
+                    <ComboBox x:Name="ApiServerModelBox" Grid.Column="1" HorizontalAlignment="Stretch" />
+                    <TextBlock Grid.Row="1" Text="Port" VerticalAlignment="Center" />
+                    <TextBox x:Name="ApiServerPortBox" Grid.Row="1" Grid.Column="1" Width="100" HorizontalAlignment="Left" TextChanged="ApiServerPortBox_TextChanged" />
+                    <TextBlock Grid.Row="2" Text="URL" VerticalAlignment="Center" />
+                    <DockPanel Grid.Row="2" Grid.Column="1">
+                        <Button DockPanel.Dock="Right" Content="Copy" Margin="6,0,0,0" Click="CopyApiServerUrl_Click" />
+                        <TextBox x:Name="ApiServerUrlBox" IsReadOnly="True" />
+                    </DockPanel>
+                    <TextBlock Grid.Row="3" Text="Key" VerticalAlignment="Center" />
+                    <DockPanel Grid.Row="3" Grid.Column="1">
+                        <Button DockPanel.Dock="Right" Content="New key" Margin="6,0,0,0" Click="NewApiServerKey_Click" />
+                        <Button DockPanel.Dock="Right" Content="Copy" Margin="6,0,0,0" Click="CopyApiServerKey_Click" />
+                        <TextBox x:Name="ApiServerKeyBox" IsReadOnly="True" />
+                    </DockPanel>
+                </Grid>
+                <TextBlock Classes="hint"
+                           Text="An OpenAI-compatible endpoint for apps that accept a custom API URL and key, e.g. the Immersive Translate browser extension (OpenAI service). It listens on 127.0.0.1 only and every request needs the key. Usage is billed as AI credits and shown in the tray menu; prefer a cheap model, since translating pages sends a lot of text." />
 
                 <Expander Header="Prompt templates (advanced)" Margin="0,14,0,0" HorizontalAlignment="Stretch">
                     <StackPanel Spacing="4">

@@ -1,8 +1,11 @@
+using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Jolish.Core;
+using Jolish.Api;
 
 namespace Jolish.Desktop.UI;
 
@@ -16,18 +19,8 @@ public partial class SettingsWindow : Window
         InitializeComponent();
 
         var settings = App.Current.Settings;
-        ModelBox.Items.Add(new ComboBoxItem { Content = "(Default — chosen by Copilot)", Tag = "" });
-        foreach (var model in App.Current.Copilot.Models)
-        {
-            ModelBox.Items.Add(new ComboBoxItem { Content = model.Display, Tag = model.Id });
-        }
-
-        if (!string.IsNullOrEmpty(settings.Model) && App.Current.Copilot.Models.All(m => m.Id != settings.Model))
-        {
-            ModelBox.Items.Add(new ComboBoxItem { Content = settings.Model, Tag = settings.Model });
-        }
-
-        ModelBox.SelectedItem = ModelBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == (settings.Model ?? "")) ?? ModelBox.Items[0];
+        FillModels(ModelBox, settings.Model);
+        FillModels(ApiServerModelBox, settings.ApiServerModel);
         if (!App.Current.Copilot.IsConnected)
         {
             ModelHint.Text = "Not connected to Copilot yet, so available models can't be listed. Reopen Settings once connected.";
@@ -46,6 +39,10 @@ public partial class SettingsWindow : Window
         ReviewDirBox.Text = settings.ReviewDirectory;
         StartupBox.Content = OperatingSystem.IsWindows() ? "Start with Windows" : "Start at login";
         StartupBox.IsChecked = settings.StartWithWindows;
+        ApiServerBox.IsChecked = settings.ApiServerEnabled;
+        ApiServerPortBox.Text = settings.ApiServerPort.ToString(CultureInfo.InvariantCulture);
+        ApiServerKeyBox.Text = string.IsNullOrEmpty(settings.ApiServerKey) ? ApiServerDefaults.NewKey() : settings.ApiServerKey;
+        ApiServerPanel.IsEnabled = settings.ApiServerEnabled;
         PromptEnToZhBox.Text = settings.EffectiveEnToZh;
         PromptZhToEnBox.Text = settings.EffectiveZhToEn;
         PromptPolishBox.Text = settings.EffectivePolish;
@@ -67,6 +64,48 @@ public partial class SettingsWindow : Window
             }
         };
         _loaded = true;
+    }
+
+    /// <summary>"(Default)" plus the account's models; a saved model the account doesn't list stays selectable.</summary>
+    private static void FillModels(ComboBox box, string? selected)
+    {
+        var models = App.Current.Copilot.Models;
+        box.Items.Add(new ComboBoxItem { Content = "(Default — chosen by Copilot)", Tag = "" });
+        foreach (var model in models)
+        {
+            box.Items.Add(new ComboBoxItem { Content = model.Display, Tag = model.Id });
+        }
+
+        if (!string.IsNullOrEmpty(selected) && models.All(m => m.Id != selected))
+        {
+            box.Items.Add(new ComboBoxItem { Content = selected, Tag = selected });
+        }
+
+        box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == (selected ?? "")) ?? box.Items[0];
+    }
+
+    private static string? SelectedModel(ComboBox box) => box.SelectedItem is ComboBoxItem { Tag: string { Length: > 0 } id } ? id : null;
+
+    private void ApiServerBox_Changed(object? sender, RoutedEventArgs e) => ApiServerPanel.IsEnabled = ApiServerBox.IsChecked == true;
+
+    private void ApiServerPortBox_TextChanged(object? sender, TextChangedEventArgs e) =>
+        ApiServerUrlBox.Text = TryParsePort(ApiServerPortBox.Text, out var port) ? ApiServerDefaults.EndpointUrl(port) : "";
+
+    private static bool TryParsePort(string? text, out int port) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is >= 1024 and <= 65535;
+
+    private async void CopyApiServerUrl_Click(object? sender, RoutedEventArgs e) => await CopyAsync(ApiServerUrlBox.Text);
+
+    private async void CopyApiServerKey_Click(object? sender, RoutedEventArgs e) => await CopyAsync(ApiServerKeyBox.Text);
+
+    private void NewApiServerKey_Click(object? sender, RoutedEventArgs e) => ApiServerKeyBox.Text = ApiServerDefaults.NewKey();
+
+    private async Task CopyAsync(string? text)
+    {
+        if (!string.IsNullOrEmpty(text) && Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(text);
+        }
     }
 
     private void ThemeBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -142,13 +181,23 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (!TryParsePort(ApiServerPortBox.Text, out var apiServerPort))
+        {
+            ErrorText.Text = "The API server port must be a number from 1024 to 65535.";
+            return;
+        }
+
         var updated = app.Settings.Clone();
-        updated.Model = ModelBox.SelectedItem is ComboBoxItem { Tag: string { Length: > 0 } id } ? id : null;
+        updated.Model = SelectedModel(ModelBox);
         updated.Hotkey = translate.ToString();
         updated.AskHotkey = ask.ToString();
         updated.Theme = ThemeBox.SelectedItem is AppTheme theme ? theme : AppTheme.System;
         updated.ReviewDirectory = reviewDir;
         updated.StartWithWindows = StartupBox.IsChecked == true;
+        updated.ApiServerEnabled = ApiServerBox.IsChecked == true;
+        updated.ApiServerPort = apiServerPort;
+        updated.ApiServerModel = SelectedModel(ApiServerModelBox);
+        updated.ApiServerKey = ApiServerKeyBox.Text;
         // Store null when unchanged so future default-prompt improvements still apply.
         updated.PromptEnToZh = NullIfDefault(PromptEnToZhBox.Text, Prompts.EnToZh);
         updated.PromptZhToEn = NullIfDefault(PromptZhToEnBox.Text, Prompts.ZhToEn);

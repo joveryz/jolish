@@ -1,4 +1,5 @@
 using Jolish.Core;
+using Jolish.Api;
 using Jolish.Services;
 using System.IO;
 
@@ -546,4 +547,133 @@ public class ReviewMarkdownTests
     [Fact]
     public void Escape_NeutralizesMarkdownInUserText() =>
         Assert.Equal(@"use \`kubectl\` \*now\* \~\~", ReviewMarkdown.Escape("use `kubectl` *now* ~~"));
+}
+
+public class ApiServerTests
+{
+    [Fact]
+    public void ParseRequest_UsesSystemMessagesAndTheSingleUserMessage()
+    {
+        var prompt = OpenAiFormat.ParseRequest("""
+            {"model":"x","stream":true,"messages":[
+              {"role":"system","content":"Translate to Chinese."},
+              {"role":"user","content":[{"type":"text","text":"Hello "},{"type":"text","text":"world"}]}]}
+            """);
+
+        Assert.Equal(new ChatPrompt("Translate to Chinese.", "Hello world", Stream: true), prompt);
+    }
+
+    [Fact]
+    public void ParseRequest_FlattensAConversation()
+    {
+        var prompt = OpenAiFormat.ParseRequest("""
+            {"messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello"},{"role":"user","content":"Translate: cat"}]}
+            """);
+
+        Assert.Equal(OpenAiFormat.DefaultSystem, prompt.System);
+        Assert.Equal("User: Hi\n\nAssistant: Hello\n\nUser: Translate: cat", prompt.Prompt);
+        Assert.False(prompt.Stream);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("""{"messages":[]}""")]
+    [InlineData("""{"messages":[{"role":"system","content":"only system"}]}""")]
+    public void ParseRequest_RejectsInvalidRequests(string json) =>
+        Assert.Throws<FormatException>(() => OpenAiFormat.ParseRequest(json));
+
+    private static int FreePort()
+    {
+        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        return port;
+    }
+
+    private static (ApiServer Server, HttpClient Client) Start(List<ChatPrompt> calls)
+    {
+        var server = new ApiServer(FreePort(), "secret", () => "test-model", (prompt, onDelta, _) =>
+        {
+            lock (calls) { calls.Add(prompt); }
+            onDelta?.Invoke("Hel");
+            onDelta?.Invoke("lo");
+            return Task.FromResult("Hello");
+        });
+        server.Start();
+        return (server, new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{server.Port}/") });
+    }
+
+    private static HttpRequestMessage Chat(bool stream, string? key = "secret")
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "v1/chat/completions")
+        {
+            Content = new StringContent($$"""{"stream":{{(stream ? "true" : "false")}},"messages":[{"role":"user","content":"Hi"}]}""", System.Text.Encoding.UTF8, "application/json"),
+        };
+        if (key is not null)
+        {
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+        }
+
+        return request;
+    }
+
+    [Fact]
+    public async Task Server_RequiresTheKeyButAnswersCorsPreflight()
+    {
+        var calls = new List<ChatPrompt>();
+        var (server, client) = Start(calls);
+        using (server)
+        using (client)
+        {
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await client.SendAsync(Chat(stream: false, key: null))).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await client.SendAsync(Chat(stream: false, key: "wrong"))).StatusCode);
+
+            var preflight = await client.SendAsync(new HttpRequestMessage(HttpMethod.Options, "v1/chat/completions"));
+            Assert.Equal(System.Net.HttpStatusCode.NoContent, preflight.StatusCode);
+            Assert.Equal("*", preflight.Headers.GetValues("Access-Control-Allow-Origin").Single());
+            Assert.Empty(calls);
+        }
+    }
+
+    [Fact]
+    public async Task Server_ReturnsACompletion()
+    {
+        var calls = new List<ChatPrompt>();
+        var (server, client) = Start(calls);
+        using (server)
+        using (client)
+        {
+            var response = await client.SendAsync(Chat(stream: false));
+            var json = System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+
+            Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("Hello", (string?)json["choices"]![0]!["message"]!["content"]);
+            Assert.Equal("test-model", (string?)json["model"]);
+            Assert.Equal("Hi", Assert.Single(calls).Prompt);
+        }
+    }
+
+    [Fact]
+    public async Task Server_StreamsServerSentEvents()
+    {
+        var calls = new List<ChatPrompt>();
+        var (server, client) = Start(calls);
+        using (server)
+        using (client)
+        {
+            var response = await client.SendAsync(Chat(stream: true));
+            var events = (await response.Content.ReadAsStringAsync())
+                .Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
+                .Select(e => e["data: ".Length..])
+                .ToList();
+
+            Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("[DONE]", events[^1]);
+            var text = string.Concat(events.SkipLast(1)
+                .Select(e => (string?)System.Text.Json.Nodes.JsonNode.Parse(e)!["choices"]![0]!["delta"]!["content"]));
+            Assert.Equal("Hello", text);
+            Assert.Equal("stop", (string?)System.Text.Json.Nodes.JsonNode.Parse(events[^2])!["choices"]![0]!["finish_reason"]);
+        }
+    }
 }

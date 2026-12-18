@@ -185,6 +185,7 @@ Tray → Settings, saved to `settings.json` in Jolish's settings folder (`%APPDA
 - Review book folder
 - Prompt templates (advanced; stored only when they differ from the built-in defaults)
 - Start with Windows / Start at login (macOS LaunchAgent)
+- API Server: on/off (default on), port (default `18000`), its own model (default chosen by Copilot), key (generated once on first start and kept; Copy / New key)
 
 ## 6. Technical design
 
@@ -192,7 +193,7 @@ Projects:
 
 | Project | Target | Contents |
 |---|---|---|
-| `src/Jolish.Core` | `net10.0` (any OS) | Settings, prompts, language detection, word diff, review book (store, grouping, markdown, flashcard deck), polish checks, credit metering, Copilot access (`CopilotService`, `ChatSession`), review-repo sync. No UI and no OS APIs |
+| `src/Jolish.Core` | `net10.0` (any OS) | Settings, prompts, language detection, word diff, review book (store, grouping, markdown, flashcard deck), polish checks, credit metering, Copilot access (`CopilotService`, `ChatSession`), review-repo sync, API server server. No UI and no OS APIs |
 | `src/Jolish.Desktop` | `net10.0` (Windows + macOS) | The app: Avalonia UI, tray / menu-bar icon, SharpHook hotkeys, selection reading, start at login |
 | `src/Jolish.Screenshots` | `net10.0` | Renders every window off screen into PNGs (see §9) |
 | `tests/Jolish.Tests` | `net10.0` | Unit tests |
@@ -209,7 +210,8 @@ Projects:
 | `ReviewStore` / `ReviewBook` / `ReviewMarkdown` | Read/write `review.jsonl` (merge, edit, delete, mastered), shared grouping/filtering, regenerate `review.md` |
 | `ReviewWindow` / `EditEntryWindow` / `ReviewDeck` | Built-in review book: browse, edit, flashcards |
 | `PopupWindow` | Borderless popup, diff rendering, copy buttons |
-| `App` | Tray menu (Ask / Review / Open review.md / Settings / Pause / Reconnect / Copy sign-in command / Exit), theme (`RequestedThemeVariant`; the palette lives in `ThemeDictionaries`, so `System` follows the OS live), single instance |
+| `ApiServer` / `OpenAiFormat` | OpenAI-compatible Chat Completions on `127.0.0.1` (`HttpListener`, in the BCL on every OS; no admin rights needed for a loopback prefix). Generic, not tied to any one caller: bearer key required (constant-time compare), open CORS so browser extensions can call it, `stream` via server-sent events, at most 4 concurrent completions, 1 MB request limit. System messages become the session's system prompt; a conversation is flattened into one prompt. A disconnected streaming client cancels the completion |
+| `App` | Tray menu (Ask / Review / Open review.md / Settings / Pause / API Server status / Reconnect / Copy sign-in command / Exit), theme (`RequestedThemeVariant`; the palette lives in `ThemeDictionaries`, so `System` follows the OS live), single instance, API server lifecycle (restarted when its port or key changes; its own `UsageMeter`) |
 | `SettingsWindow` / `Toast` / `StartupRegistration` | Settings UI; notifications (Avalonia has no tray balloons); start at login (Windows `Run` registry key / macOS LaunchAgent) |
 
 - UI colors are always referenced dynamically (`DynamicResource`, or `Ui.Res` in code) so a theme switch updates open windows. Fluent's own control colors are overridden only for fills and borders, to match the palette.
@@ -217,7 +219,7 @@ Projects:
 - App icon (exe, tray, windows, popup title) is JoJo as the Fluent Emoji "Cat" (Color style) from [microsoft/fluentui-emoji](https://github.com/microsoft/fluentui-emoji), MIT license (`src/Jolish.Desktop/Assets/fluentui-emoji-LICENSE.txt`), rendered once into `Assets/jolish.ico` (16–256 px) and `Assets/cat.png`; `Assets/jolish.icns` (macOS) is built from the `.ico`'s PNGs.
 - Polish output is sanity-checked (`PolishCheck`): an empty or truncated rewrite (e.g. the model returning a placeholder like `x`) is retried once and then reported as an error; issues whose correction doesn't change anything are dropped. Other corrections (including factual ones such as a wrong date) are shown; the user unchecks whatever shouldn't go into the review book.
 - Explanations keep common English technical terms in English.
-- The log at `%LOCALAPPDATA%\Jolish\jolish.log` records errors only — **never the selected text or model output**.
+- The log at `%LOCALAPPDATA%\Jolish\jolish.log` records errors only — **never the selected text, API server requests or model output**.
 
 ## 7. Out of MVP scope
 

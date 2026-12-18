@@ -9,6 +9,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Jolish.Core;
 using Jolish.Desktop.UI;
+using Jolish.Api;
 using Jolish.Services;
 
 namespace Jolish.Desktop;
@@ -21,6 +22,13 @@ public partial class App : Application
     private PopupWindow? _popup;
     private bool _readingSelection;
     private bool _paused;
+    private ApiServer? _apiServer;
+    private string? _apiServerKey;
+    private NativeMenuItem? _apiServerItem;
+    private int _apiServerRequests;
+
+    /// <summary>Credits used by API server requests since Jolish started (shown in the tray menu).</summary>
+    internal UsageMeter ApiServerUsage { get; } = new();
 
     /// <summary>Set by Program when another instance holds the single-instance mutex.</summary>
     internal static bool AlreadyRunning { get; set; }
@@ -67,10 +75,18 @@ public partial class App : Application
             };
 
             Settings = AppSettings.Load();
+            if (string.IsNullOrEmpty(Settings.ApiServerKey))
+            {
+                Settings.ApiServerKey = ApiServerDefaults.NewKey();
+                Settings.Save();
+            }
+
             ApplyTheme(Settings.Theme);
             Review = new ReviewStore(Settings.ReviewDirectory);
             CreateTray();
             StartGlobalInput();
+            ApiServerUsage.Changed += () => Dispatcher.UIThread.Post(UpdateApiServerItem);
+            ApplyApiServer();
 
             // Re-render on startup so the markdown picks up layout changes from app updates.
             _ = Review.RenderAsync(DateTimeOffset.Now);
@@ -89,6 +105,7 @@ public partial class App : Application
     {
         _sync?.Flush(TimeSpan.FromSeconds(15));
         _sync?.Dispose();
+        _apiServer?.Dispose();
         _input?.Dispose();
         _tray?.Dispose();
         try
@@ -125,6 +142,7 @@ public partial class App : Application
             SetStatus(_paused ? "Paused" : ReadyStatus);
         };
 
+        _apiServerItem = Item("API Server", OpenSettings);
         var menu = new NativeMenu
         {
             Item("Ask…", OpenAsk),
@@ -132,6 +150,7 @@ public partial class App : Application
             Item("Open review.md", OpenReviewMarkdown),
             Item("Settings…", OpenSettings),
             pause,
+            _apiServerItem,
             Item("Reconnect to Copilot", () => _ = ConnectAsync()),
             Item("Copy sign-in command", CopySignInCommand),
             new NativeMenuItemSeparator(),
@@ -212,10 +231,62 @@ public partial class App : Application
             _ = Review.RenderAsync(DateTimeOffset.Now);
         }
 
+        ApplyApiServer();
+
         if (Copilot.IsConnected)
         {
             SetStatus(_paused ? "Paused" : ReadyStatus);
         }
+    }
+
+    /// <summary>Starts, restarts (port or key changed) or stops the API server to match the settings.</summary>
+    private void ApplyApiServer()
+    {
+        var s = Settings;
+        var unchanged = _apiServer is not null && s.ApiServerEnabled && _apiServer.Port == s.ApiServerPort && _apiServerKey == s.ApiServerKey;
+        if (!unchanged)
+        {
+            _apiServer?.Dispose();
+            _apiServer = null;
+            if (s.ApiServerEnabled && !string.IsNullOrEmpty(s.ApiServerKey))
+            {
+                var server = new ApiServer(s.ApiServerPort, s.ApiServerKey, () => Settings.ApiServerModel ?? "copilot", CompleteApiAsync);
+                try
+                {
+                    server.Start();
+                    _apiServer = server;
+                    _apiServerKey = s.ApiServerKey;
+                }
+                catch (Exception ex)
+                {
+                    server.Dispose();
+                    Log.Error("Starting the API server failed", ex);
+                    Toast.Show($"The API server couldn't use port {s.ApiServerPort} ({ex.Message}). Pick another port in Settings.", isError: true);
+                }
+            }
+        }
+
+        UpdateApiServerItem();
+    }
+
+    private Task<string> CompleteApiAsync(ChatPrompt prompt, Action<string>? onDelta, CancellationToken ct)
+    {
+        Interlocked.Increment(ref _apiServerRequests);
+        Dispatcher.UIThread.Post(UpdateApiServerItem);
+        return Copilot.CompleteAsync(Settings.ApiServerModel, prompt.System, prompt.Prompt, onDelta, ApiServerUsage, ct);
+    }
+
+    private void UpdateApiServerItem()
+    {
+        if (_apiServerItem is null)
+        {
+            return;
+        }
+
+        var requests = Volatile.Read(ref _apiServerRequests);
+        _apiServerItem.Header = _apiServer is not null
+            ? $"API Server · {requests} request{(requests == 1 ? "" : "s")} · {UsageMeter.Format(ApiServerUsage.Credits, ApiServerUsage.Incomplete)}"
+            : Settings.ApiServerEnabled ? "API Server · not running (see Settings)" : "API Server · off";
     }
 
     private void StartGlobalInput()

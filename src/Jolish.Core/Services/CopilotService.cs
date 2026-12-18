@@ -136,6 +136,11 @@ internal sealed class CopilotService : IAsyncDisposable
         return new ChatSession(client, session);
     }
 
+    /// <summary>One plain completion with the caller's own prompts (the API server). Streams when <paramref name="onDelta"/> is set.</summary>
+    public Task<string> CompleteAsync(string? model, string systemPrompt, string prompt, Action<string>? onDelta, UsageMeter? usage, CancellationToken ct) =>
+        WithSessionAsync(model, systemPrompt, streaming: onDelta is not null, usage,
+            session => SendStreamingAsync(session, prompt, onDelta ?? (_ => { }), ct), ct);
+
     internal static async Task<string> SendStreamingAsync(CopilotSession session, string prompt, Action<string> onDelta, CancellationToken ct)
     {
         using var sub = session.On<SessionEvent>(e =>

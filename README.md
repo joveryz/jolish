@@ -14,6 +14,7 @@ Powered by the official [GitHub Copilot SDK](https://github.com/microsoft/copilo
 - **Polish & Review** (English, automatic): alongside the translation, a polished version with changes highlighted, and a list of issues (grammar, unnatural expressions, sentences worth reusing) explained in Chinese. Pick the ones you want and click **Save**.
 - **Ask** (`Ctrl+Alt+W`): a chat window to ask how to write something in English, with follow-ups to refine the answer and the chat's credit usage shown.
 - **Review book**: built-in **Review** window (tray → Review…) to browse, filter, search, edit, delete and mark entries as mastered, plus a **Flashcards** mode. Also exported as a markdown file grouped by grammar category and workplace scenario.
+- **API Server**: an OpenAI-compatible endpoint on `127.0.0.1`, so other apps — e.g. a browser extension that translates whole web pages — can use Copilot through Jolish (see [API Server](#api-server)).
 - Light / Dark theme (follows the system by default), tray / menu-bar icon, start at login.
 
 ## Requirements
@@ -49,7 +50,7 @@ The tray menu item **Copy sign-in command** copies the right command for your sy
 
 To ask how to write something, press `Ctrl+Alt+W`, type your question (Chinese or English) and press Enter. Follow up in the same window; **New chat** starts over.
 
-The tray (menu-bar) cat has **Ask…**, **Review…**, **Open review.md**, **Settings…**, **Pause hotkeys**, **Reconnect to Copilot**, **Copy sign-in command** and **Exit**.
+The tray (menu-bar) cat has **Ask…**, **Review…**, **Open review.md**, **Settings…**, **Pause hotkeys**, the **API Server** status (requests and credits since Jolish started), **Reconnect to Copilot**, **Copy sign-in command** and **Exit**.
 
 Jolish reads the selection by simulating copy (`Ctrl+C` / `⌘C`) and then restores the clipboard's text; other clipboard content (e.g. an image) is not restored.
 
@@ -64,7 +65,18 @@ Saved in `settings.json` in Jolish's settings folder (`%APPDATA%\Jolish` on Wind
 | Theme | System / Light / Dark. |
 | Review book folder | Defaults to a sibling `jolish-data` folder (a private git repo, synced automatically) if it exists, else `data\` in the Jolish repo (git-ignored), or `%LOCALAPPDATA%\Jolish\data` when run from elsewhere. |
 | Start with Windows / Start at login | |
+| API Server | On by default: port `18000`, its own model (default chosen by Copilot), and a key generated once on first start. |
 | Prompt templates | Advanced; leave as-is to keep getting improved defaults. |
+
+## API Server
+
+While Jolish runs, it serves the OpenAI Chat Completions format at `http://127.0.0.1:18000/v1/chat/completions` (`stream` supported; `GET /v1/models` lists the configured model). Any app that accepts a custom OpenAI API URL and key can then use Copilot through Jolish's official SDK connection — no separate API key or proxy.
+
+- It listens on `127.0.0.1` only, and every request needs the key from **Settings → API Server** (`Authorization: Bearer <key>`); **New key** replaces it.
+- Each request runs in a fresh Copilot session with the caller's system prompt (no tools). The model is the one set for the API server; the request's `model` field is ignored, so callers can't switch to an expensive model.
+- Usage is billed as AI credits like everything else; the tray menu shows the requests and credits since Jolish started. Translating a long web page sends far more text than a selection, so consider picking a cheap model for it in Settings (a two-paragraph batch costs about 0.005 credits with `claude-haiku-5.5`).
+
+**Translate web pages with Immersive Translate** (沉浸式翻译): in its settings → Translation services → **OpenAI** → custom API settings, set the **API URL** to `http://127.0.0.1:18000/v1/chat/completions` (the full path) and the **API Key** to the Jolish key; the model name can be anything. Then pick it as the translation service. Other bilingual-translation extensions with an "OpenAI-compatible" service work the same way.
 
 ## Review book
 
@@ -81,9 +93,9 @@ jolish-data\           (or jolish\data\)
 
 ## Privacy
 
-- Selected text is sent to GitHub Copilot only when you press the hotkey.
-- The log (`%LOCALAPPDATA%\Jolish\jolish.log`) records errors only — never selected text or model output.
-- At most 4,000 characters are sent per request.
+- Selected text is sent to GitHub Copilot only when you press the hotkey. Text from other apps is sent only when they call the API server with its key.
+- The log (`%LOCALAPPDATA%\Jolish\jolish.log`) records errors only — never selected text, API server requests or model output.
+- At most 4,000 characters are sent per hotkey request (the API server accepts up to 1 MB per request).
 
 ## Development
 

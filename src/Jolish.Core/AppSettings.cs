@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Jolish.Api;
 
 namespace Jolish.Core;
 
@@ -26,6 +27,17 @@ internal sealed class AppSettings
     public string ReviewDirectory { get; set; } = AppPaths.DefaultReviewDir;
 
     public bool StartWithWindows { get; set; }
+
+    /// <summary>The OpenAI-compatible endpoint on 127.0.0.1 that lets other local apps use Copilot through Jolish.</summary>
+    public bool ApiServerEnabled { get; set; } = true;
+
+    public int ApiServerPort { get; set; } = ApiServerDefaults.Port;
+
+    /// <summary>Model for API server requests (separate from <see cref="Model"/>); null = runtime default.</summary>
+    public string? ApiServerModel { get; set; }
+
+    /// <summary>Bearer key the API server requires; generated on first start.</summary>
+    public string? ApiServerKey { get; set; }
 
     // Prompt overrides; null = use the built-in default so prompt improvements ship with updates.
     public string? PromptEnToZh { get; set; }
