@@ -18,18 +18,20 @@ internal delegate Task<string> CompleteFunc(ChatPrompt prompt, Action<string>? o
 internal sealed class ApiServer : IDisposable
 {
     private const int MaxBodyBytes = 1 << 20;
-    private const int MaxConcurrent = 4;
 
     private readonly HttpListener _listener = new();
     private readonly CancellationTokenSource _stop = new();
-    private readonly SemaphoreSlim _slots = new(MaxConcurrent);
+    private readonly SemaphoreSlim _slots;
     private readonly byte[] _key;
     private readonly Func<string> _model;
     private readonly CompleteFunc _complete;
 
-    public ApiServer(int port, string key, Func<string> model, CompleteFunc complete)
+    /// <param name="concurrency">Completions run at once; further requests wait for a free slot.</param>
+    public ApiServer(int port, string key, int concurrency, Func<string> model, CompleteFunc complete)
     {
         Port = port;
+        Concurrency = Math.Clamp(concurrency, ApiServerDefaults.MinConcurrency, ApiServerDefaults.MaxConcurrency);
+        _slots = new SemaphoreSlim(Concurrency);
         _key = Encoding.UTF8.GetBytes(key);
         _model = model;
         _complete = complete;
@@ -37,6 +39,8 @@ internal sealed class ApiServer : IDisposable
     }
 
     public int Port { get; }
+
+    public int Concurrency { get; }
 
     /// <summary>Throws <see cref="HttpListenerException"/> when the port is taken.</summary>
     public void Start()

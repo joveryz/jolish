@@ -239,18 +239,19 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Starts, restarts (port or key changed) or stops the API server to match the settings.</summary>
+    /// <summary>Starts, restarts (port, key or concurrency changed) or stops the API server to match the settings.</summary>
     private void ApplyApiServer()
     {
         var s = Settings;
-        var unchanged = _apiServer is not null && s.ApiServerEnabled && _apiServer.Port == s.ApiServerPort && _apiServerKey == s.ApiServerKey;
+        var unchanged = _apiServer is not null && s.ApiServerEnabled && _apiServer.Port == s.ApiServerPort
+            && _apiServer.Concurrency == s.ApiServerConcurrency && _apiServerKey == s.ApiServerKey;
         if (!unchanged)
         {
             _apiServer?.Dispose();
             _apiServer = null;
             if (s.ApiServerEnabled && !string.IsNullOrEmpty(s.ApiServerKey))
             {
-                var server = new ApiServer(s.ApiServerPort, s.ApiServerKey, () => Settings.ApiServerModel ?? "copilot", CompleteApiAsync);
+                var server = new ApiServer(s.ApiServerPort, s.ApiServerKey, s.ApiServerConcurrency, () => Settings.ApiServerModel ?? "copilot", CompleteApiAsync);
                 try
                 {
                     server.Start();

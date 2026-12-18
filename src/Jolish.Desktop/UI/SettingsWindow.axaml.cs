@@ -41,6 +41,8 @@ public partial class SettingsWindow : Window
         StartupBox.IsChecked = settings.StartWithWindows;
         ApiServerBox.IsChecked = settings.ApiServerEnabled;
         ApiServerPortBox.Text = settings.ApiServerPort.ToString(CultureInfo.InvariantCulture);
+        ApiServerConcurrencyBox.Text = settings.ApiServerConcurrency.ToString(CultureInfo.InvariantCulture);
+        ApiServerConcurrencyHint.Text = $"requests handled at once ({ApiServerDefaults.MinConcurrency}–{ApiServerDefaults.MaxConcurrency}); more wait in line";
         ApiServerKeyBox.Text = string.IsNullOrEmpty(settings.ApiServerKey) ? ApiServerDefaults.NewKey() : settings.ApiServerKey;
         ApiServerPanel.IsEnabled = settings.ApiServerEnabled;
         PromptEnToZhBox.Text = settings.EffectiveEnToZh;
@@ -187,6 +189,13 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (!int.TryParse(ApiServerConcurrencyBox.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var apiServerConcurrency)
+            || apiServerConcurrency is < ApiServerDefaults.MinConcurrency or > ApiServerDefaults.MaxConcurrency)
+        {
+            ErrorText.Text = $"The API server concurrency must be a number from {ApiServerDefaults.MinConcurrency} to {ApiServerDefaults.MaxConcurrency}.";
+            return;
+        }
+
         var updated = app.Settings.Clone();
         updated.Model = SelectedModel(ModelBox);
         updated.Hotkey = translate.ToString();
@@ -196,6 +205,7 @@ public partial class SettingsWindow : Window
         updated.StartWithWindows = StartupBox.IsChecked == true;
         updated.ApiServerEnabled = ApiServerBox.IsChecked == true;
         updated.ApiServerPort = apiServerPort;
+        updated.ApiServerConcurrency = apiServerConcurrency;
         updated.ApiServerModel = SelectedModel(ApiServerModelBox);
         updated.ApiServerKey = ApiServerKeyBox.Text;
         // Store null when unchanged so future default-prompt improvements still apply.

@@ -593,7 +593,7 @@ public class ApiServerTests
 
     private static (ApiServer Server, HttpClient Client) Start(List<ChatPrompt> calls)
     {
-        var server = new ApiServer(FreePort(), "secret", () => "test-model", (prompt, onDelta, _) =>
+        var server = new ApiServer(FreePort(), "secret", ApiServerDefaults.Concurrency, () => "test-model", (prompt, onDelta, _) =>
         {
             lock (calls) { calls.Add(prompt); }
             onDelta?.Invoke("Hel");
@@ -602,6 +602,44 @@ public class ApiServerTests
         });
         server.Start();
         return (server, new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{server.Port}/") });
+    }
+
+    [Fact]
+    public async Task Server_RunsAtMostTheConfiguredNumberOfCompletionsAtOnce()
+    {
+        var running = 0;
+        var peak = 0;
+        var release = new TaskCompletionSource();
+        using var server = new ApiServer(FreePort(), "secret", 2, () => "test-model", async (_, _, _) =>
+        {
+            var now = Interlocked.Increment(ref running);
+            InterlockedMax(ref peak, now);
+            await release.Task;
+            Interlocked.Decrement(ref running);
+            return "ok";
+        });
+        server.Start();
+        using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{server.Port}/") };
+
+        var requests = Enumerable.Range(0, 5).Select(_ => client.SendAsync(Chat(stream: false))).ToList();
+        for (var i = 0; i < 100 && Volatile.Read(ref running) < 2; i++)
+        {
+            await Task.Delay(20);
+        }
+
+        await Task.Delay(200); // give a third request the chance to (wrongly) start
+        Assert.Equal(2, Volatile.Read(ref running));
+        release.SetResult();
+        Assert.All(await Task.WhenAll(requests), r => Assert.Equal(System.Net.HttpStatusCode.OK, r.StatusCode));
+        Assert.Equal(2, peak);
+
+        static void InterlockedMax(ref int target, int value)
+        {
+            int current;
+            while ((current = Volatile.Read(ref target)) < value && Interlocked.CompareExchange(ref target, value, current) != current)
+            {
+            }
+        }
     }
 
     private static HttpRequestMessage Chat(bool stream, string? key = "secret")

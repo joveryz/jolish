@@ -33,6 +33,9 @@ internal sealed class AppSettings
 
     public int ApiServerPort { get; set; } = ApiServerDefaults.Port;
 
+    /// <summary>Completions the API server runs at once; more requests queue.</summary>
+    public int ApiServerConcurrency { get; set; } = ApiServerDefaults.Concurrency;
+
     /// <summary>Model for API server requests (separate from <see cref="Model"/>); null = runtime default.</summary>
     public string? ApiServerModel { get; set; }
 

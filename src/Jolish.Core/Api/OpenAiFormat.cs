@@ -9,6 +9,10 @@ internal static class ApiServerDefaults
 {
     public const int Port = 18000;
 
+    public const int Concurrency = 4;
+    public const int MinConcurrency = 1;
+    public const int MaxConcurrency = 16;
+
     public static string NewKey() => "jolish-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 
     public static string EndpointUrl(int port) => $"http://127.0.0.1:{port}/v1/chat/completions";

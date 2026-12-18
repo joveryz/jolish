@@ -43,18 +43,23 @@
 
                 <TextBlock Text="API Server" Classes="label" />
                 <CheckBox x:Name="ApiServerBox" Content="Let other apps on this computer use Copilot through Jolish" IsCheckedChanged="ApiServerBox_Changed" />
-                <Grid x:Name="ApiServerPanel" ColumnDefinitions="60,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6" Margin="0,6,0,0">
+                <Grid x:Name="ApiServerPanel" ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6" Margin="0,6,0,0">
                     <TextBlock Text="Model" VerticalAlignment="Center" />
                     <ComboBox x:Name="ApiServerModelBox" Grid.Column="1" HorizontalAlignment="Stretch" />
                     <TextBlock Grid.Row="1" Text="Port" VerticalAlignment="Center" />
                     <TextBox x:Name="ApiServerPortBox" Grid.Row="1" Grid.Column="1" Width="100" HorizontalAlignment="Left" TextChanged="ApiServerPortBox_TextChanged" />
-                    <TextBlock Grid.Row="2" Text="URL" VerticalAlignment="Center" />
-                    <DockPanel Grid.Row="2" Grid.Column="1">
+                    <TextBlock Grid.Row="2" Text="Concurrency" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                        <TextBox x:Name="ApiServerConcurrencyBox" Width="100" />
+                        <TextBlock x:Name="ApiServerConcurrencyHint" Classes="hint" VerticalAlignment="Center" Margin="0" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="3" Text="URL" VerticalAlignment="Center" />
+                    <DockPanel Grid.Row="3" Grid.Column="1">
                         <Button DockPanel.Dock="Right" Content="Copy" Margin="6,0,0,0" Click="CopyApiServerUrl_Click" />
                         <TextBox x:Name="ApiServerUrlBox" IsReadOnly="True" />
                     </DockPanel>
-                    <TextBlock Grid.Row="3" Text="Key" VerticalAlignment="Center" />
-                    <DockPanel Grid.Row="3" Grid.Column="1">
+                    <TextBlock Grid.Row="4" Text="Key" VerticalAlignment="Center" />
+                    <DockPanel Grid.Row="4" Grid.Column="1">
                         <Button DockPanel.Dock="Right" Content="New key" Margin="6,0,0,0" Click="NewApiServerKey_Click" />
                         <Button DockPanel.Dock="Right" Content="Copy" Margin="6,0,0,0" Click="CopyApiServerKey_Click" />
                         <TextBox x:Name="ApiServerKeyBox" IsReadOnly="True" />

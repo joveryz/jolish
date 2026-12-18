@@ -65,7 +65,7 @@ Saved in `settings.json` in Jolish's settings folder (`%APPDATA%\Jolish` on Wind
 | Theme | System / Light / Dark. |
 | Review book folder | Defaults to a sibling `jolish-data` folder (a private git repo, synced automatically) if it exists, else `data\` in the Jolish repo (git-ignored), or `%LOCALAPPDATA%\Jolish\data` when run from elsewhere. |
 | Start with Windows / Start at login | |
-| API Server | On by default: port `18000`, its own model (default chosen by Copilot), and a key generated once on first start. |
+| API Server | On by default: port `18000`, its own model (default chosen by Copilot), concurrency (default 4 requests at once, 1–16), and a key generated once on first start. |
 | Prompt templates | Advanced; leave as-is to keep getting improved defaults. |
 
 ## API Server
